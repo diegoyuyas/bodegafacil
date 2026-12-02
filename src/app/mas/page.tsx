@@ -7,6 +7,7 @@ import { TarjetaUsuarioActual } from '@/components/tarjeta-usuario-actual';
 import { usarSesion } from '@/components/sesion-usuario';
 import type { Permiso } from '@/core/permisos';
 import { CLAVE_IMPRESORA_ACTIVA, IMPRESION_BLUETOOTH_DISPONIBLE } from '@/core/impresora';
+import { leerModoDatos } from '@/core/modo-datos';
 import {
   IconoActividad,
   IconoCaja,
@@ -16,6 +17,7 @@ import {
   IconoImportar,
   IconoImpresora,
   IconoInfo,
+  IconoNube,
   IconoPlan,
   IconoPreferencias,
   IconoProveedores,
@@ -38,6 +40,7 @@ const ICONOS_MAS: Record<string, ComponentType<PropsIcono>> = {
   '/mas/mi-plan': IconoPlan,
   '/mas/reimprimir-documentos': IconoImpresora,
   '/mas/acerca-de': IconoInfo,
+  '/mas/cuenta-negocio': IconoNube,
 };
 
 interface Opcion {
@@ -105,6 +108,14 @@ const OPCION_REIMPRIMIR: Opcion = {
   descripcion: 'Buscar una venta pasada y volver a imprimir su comprobante',
 };
 
+/** Solo aparece si el administrador activó el modo Nube en este celular (panel oculto). */
+const OPCION_CUENTA_NEGOCIO: Opcion = {
+  href: '/mas/cuenta-negocio',
+  etiqueta: 'Cuenta del negocio',
+  descripcion: 'Nube: crear o unirte a un negocio e invitar trabajadores',
+  permiso: 'configuracion',
+};
+
 const OPCION_ACERCA_DE: Opcion = {
   href: '/mas/acerca-de',
   etiqueta: 'Acerca de Vende Fácil',
@@ -115,6 +126,7 @@ export default function PaginaMas() {
   const { contenedor } = usarContenedor();
   const { puede, controlVigente } = usarSesion();
   const [mostrarReimprimir, setMostrarReimprimir] = useState(false);
+  const [mostrarCuentaNegocio, setMostrarCuentaNegocio] = useState(false);
 
   useEffect(() => {
     if (!contenedor) return;
@@ -125,13 +137,17 @@ export default function PaginaMas() {
     const esPremium = contenedor.plan.obtenerEstado().tipo === 'premium';
     const impresoraActiva = contenedor.configuracion.obtenerValor(CLAVE_IMPRESORA_ACTIVA) === '1';
     setMostrarReimprimir(IMPRESION_BLUETOOTH_DISPONIBLE && esPremium && impresoraActiva);
+    setMostrarCuentaNegocio(leerModoDatos(contenedor.configuracion) === 'nube');
   }, [contenedor]);
 
   // "Acerca de Vende Fácil" siempre va al final de todas las opciones,
   // incluso debajo de "Reimprimir documentos" cuando esta aparece.
-  const opciones = (
-    mostrarReimprimir ? [...OPCIONES, OPCION_REIMPRIMIR, OPCION_ACERCA_DE] : [...OPCIONES, OPCION_ACERCA_DE]
-  ).filter((opcion) => (!opcion.soloConControl || controlVigente === true) && (!opcion.permiso || puede(opcion.permiso)));
+  const opciones = [
+    ...OPCIONES,
+    ...(mostrarCuentaNegocio ? [OPCION_CUENTA_NEGOCIO] : []),
+    ...(mostrarReimprimir ? [OPCION_REIMPRIMIR] : []),
+    OPCION_ACERCA_DE,
+  ].filter((opcion) => (!opcion.soloConControl || controlVigente === true) && (!opcion.permiso || puede(opcion.permiso)));
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-app flex-col px-5 pb-24 pt-6">

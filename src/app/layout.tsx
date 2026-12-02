@@ -10,6 +10,7 @@ import { ProveedorAvisos } from '@/components/proveedor-avisos';
 import { ProveedorApariencia } from '@/components/proveedor-apariencia';
 import { SCRIPT_APARIENCIA_INICIAL } from '@/core/apariencia';
 import { RevisarBackupAutomatico } from '@/components/revisar-backup-automatico';
+import { SincronizadorSegundoPlano } from '@/components/sincronizador-segundo-plano';
 import { SolicitarPermisosIniciales } from '@/components/solicitar-permisos-iniciales';
 import './globals.css';
 
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <BarraInferior />
                   <AccionesFlotantesInicio />
                   <RevisarBackupAutomatico />
+                  <SincronizadorSegundoPlano />
                   <SolicitarPermisosIniciales />
                 </BloqueoPinAcceso>
               </ProveedorAvisos>

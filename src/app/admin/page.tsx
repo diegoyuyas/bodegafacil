@@ -1,6 +1,7 @@
 'use client';
 
 import { IconoWhatsApp } from '@/components/ui/iconos';
+import { SeccionModoDatos } from '@/components/seccion-modo-datos';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usarContenedor } from '@/hooks/usar-contenedor';
@@ -315,6 +316,8 @@ export default function PaginaAdmin() {
           </p>
         )}
       </section>
+
+      {contenedor && <SeccionModoDatos contenedor={contenedor} />}
 
       <section className="mt-6">
         <p className="text-sm text-tinta-suave">Activar Premium por</p>

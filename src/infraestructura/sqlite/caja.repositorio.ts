@@ -60,7 +60,8 @@ export class CajaRepositorioSqlite implements CajaRepositorio {
 
   obtenerSaldoActual(): number {
     const fila = this.bd.consultar<{ saldo_resultante: number }>(
-      'SELECT saldo_resultante FROM movimiento_caja ORDER BY id DESC LIMIT 1',
+      // Por fecha y luego id: con varios celulares los ids no son cronológicos, pero la fecha sí.
+      'SELECT saldo_resultante FROM movimiento_caja ORDER BY fecha_hora DESC, id DESC LIMIT 1',
     )[0];
     return fila?.saldo_resultante ?? 0;
   }

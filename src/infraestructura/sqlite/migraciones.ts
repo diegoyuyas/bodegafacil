@@ -11,6 +11,11 @@
  */
 
 import type { BaseDatosLocal } from './base-datos';
+import { sentenciasMigracion0044 } from './migracion-0044';
+import { sentenciasMigracion0045 } from './migracion-0045';
+import { sentenciasMigracion0046 } from './migracion-0046';
+import { sentenciasMigracion0047 } from './migracion-0047';
+import { sentenciasMigracion0048 } from './migracion-0048';
 
 const MIGRACIONES: string[] = [
   // 0001: campo documento de identidad en cliente (Nombre + DNI/CE).
@@ -202,6 +207,59 @@ const MIGRACIONES: string[] = [
   `ALTER TABLE detalle_compra ADD COLUMN factor_stock INTEGER NOT NULL DEFAULT 1 CHECK (factor_stock >= 1);`,
 ];
 
+/** Clave de `configuracion_app` donde se anota hasta qué migración "numerada" ya se aplicó. */
+export const CLAVE_VERSION_ESQUEMA = 'version_esquema';
+
+/**
+ * Migraciones NUMERADAS (de la 0044 en adelante). A diferencia de las de arriba (0001 a 0043, que se
+ * repiten en cada arranque y se ignoran si ya estaban), estas corren UNA sola vez, juntas dentro de una
+ * transacción, y anotan la versión alcanzada. Hace falta porque rellenan datos (ej. los uuid) y eso no
+ * debe repetirse. Si una falla, se revierte todo y la base queda como estaba.
+ * La versión de una base sin anotar (todas las anteriores a esta) se considera 43.
+ */
+const MIGRACIONES_NUMERADAS: ReadonlyArray<{ version: number; sentencias: () => string[] }> = [
+  { version: 44, sentencias: sentenciasMigracion0044 },
+  { version: 45, sentencias: sentenciasMigracion0045 },
+  { version: 46, sentencias: sentenciasMigracion0046 },
+  { version: 47, sentencias: sentenciasMigracion0047 },
+  { version: 48, sentencias: sentenciasMigracion0048 },
+];
+
+export const VERSION_ESQUEMA_ACTUAL = Math.max(...MIGRACIONES_NUMERADAS.map((m) => m.version));
+const VERSION_BASE_SIN_ANOTAR = 43;
+
+export function leerVersionEsquema(bd: BaseDatosLocal): number {
+  try {
+    const fila = bd.consultar<{ valor: string }>('SELECT valor FROM configuracion_app WHERE clave = ?', [CLAVE_VERSION_ESQUEMA])[0];
+    const numero = fila ? Number.parseInt(fila.valor, 10) : NaN;
+    return Number.isFinite(numero) ? numero : VERSION_BASE_SIN_ANOTAR;
+  } catch {
+    // Sin tabla configuracion_app (archivo que no es de la app): que lo detecten las demás migraciones.
+    return VERSION_BASE_SIN_ANOTAR;
+  }
+}
+
+/** true si falta aplicar alguna migración numerada (sirve para sacar la copia de seguridad antes). */
+export function hayMigracionesPendientes(bd: BaseDatosLocal): boolean {
+  return leerVersionEsquema(bd) < VERSION_ESQUEMA_ACTUAL;
+}
+
+function aplicarMigracionesNumeradas(bd: BaseDatosLocal): void {
+  const versionActual = leerVersionEsquema(bd);
+  for (const migracion of MIGRACIONES_NUMERADAS) {
+    if (migracion.version <= versionActual) continue;
+    const sentencias = migracion.sentencias();
+    bd.transaccion(() => {
+      for (const sentencia of sentencias) bd.ejecutar(sentencia);
+      bd.ejecutar(
+        `INSERT INTO configuracion_app (clave, valor) VALUES (?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor`,
+        [CLAVE_VERSION_ESQUEMA, String(migracion.version)],
+      );
+    });
+  }
+}
+
 export function aplicarMigraciones(bd: BaseDatosLocal): void {
   for (const sentencia of MIGRACIONES) {
     try {
@@ -215,4 +273,5 @@ export function aplicarMigraciones(bd: BaseDatosLocal): void {
       }
     }
   }
+  aplicarMigracionesNumeradas(bd);
 }

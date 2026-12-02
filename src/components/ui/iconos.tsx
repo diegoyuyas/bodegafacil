@@ -122,6 +122,12 @@ export const IconoRespaldo = (p: PropsIcono) => (
   </Svg>
 );
 
+export const IconoNube = (p: PropsIcono) => (
+  <Svg {...p}>
+    <path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.6 4.7 4.7 0 0 1 17.5 18H7z" />
+  </Svg>
+);
+
 export const IconoConfiguracion = (p: PropsIcono) => (
   <Svg {...p}>
     <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

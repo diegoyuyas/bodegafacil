@@ -1,3 +1,4 @@
+import { errorSiSerieNoReservada } from '@/core/series-nube';
 import type { RegistroActividad } from '@/core/actividad';
 import { CLAVE_SERIES_DIGITOS_NUMERO } from '@/core/configuracion';
 import type { Permiso } from '@/core/permisos';
@@ -212,6 +213,9 @@ export class SerieComprobanteRepositorioSqlite implements SerieComprobanteReposi
       const serie = this.obtenerPorId(serieId);
       if (serie.tipo !== tipo) throw new ErrorDeNegocio(`La serie ${serie.serie} no es de tipo ${ETIQUETA_COMPROBANTE[tipo]}.`);
       if (!serie.activo) throw new ErrorDeNegocio(`La serie ${serie.serie} está desactivada.`);
+    // En modo Nube una serie pertenece a un solo celular: sin la reserva hecha, no se emite (evita números repetidos).
+    const sinReserva = this.configuracion ? errorSiSerieNoReservada(this.configuracion, serie.tipo, serie.serie) : null;
+    if (sinReserva) throw new ErrorDeNegocio(sinReserva);
       this.bd.ejecutar('INSERT OR REPLACE INTO usuario_serie (usuario_id, tipo, serie_id) VALUES (?, ?, ?)', [usuarioId, tipo, serieId]);
       this.registrar('serie_asignada', usuarioId, `${serie.serie} a ${usuario.nombre}`, 'usuario', 'administrar_usuarios');
     });

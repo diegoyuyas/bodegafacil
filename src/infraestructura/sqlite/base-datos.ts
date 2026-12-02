@@ -1,13 +1,18 @@
 import type { Database } from 'sql.js';
 import { obtenerMotorSqlJs } from './motor';
 import { ESQUEMA_SQL } from './esquema-sql.generado';
-import { aplicarMigraciones } from './migraciones';
+import { aplicarMigraciones, hayMigracionesPendientes } from './migraciones';
 
 export interface OpcionesBaseDatosLocal {
   /** Dónde buscar el .wasm de sql.js (distinto en navegador vs. Node). */
   localizarArchivo?: (archivo: string) => string;
   /** Bytes de una base de datos ya existente (ej. cargada de IndexedDB). */
   datosPrevios?: Uint8Array | null;
+  /**
+   * Se llama con los bytes ORIGINALES de la base, justo antes de migrarla, solo si hay migraciones
+   * pendientes. Si lanza un error, NO se migra (mejor no abrir que migrar sin copia de seguridad).
+   */
+  antesDeMigrar?: (copiaOriginal: Uint8Array) => void | Promise<void>;
 }
 
 /**
@@ -15,7 +20,14 @@ export interface OpcionesBaseDatosLocal {
  * solo ejecutar SQL, consultar y exportar bytes para persistir.
  */
 export class BaseDatosLocal {
+  private migradaAlAbrir = false;
+
   private constructor(private readonly db: Database) {}
+
+  /** true si al abrir esta base se le aplicó alguna migración numerada (hay que guardarla de inmediato). */
+  get seMigroAlAbrir(): boolean {
+    return this.migradaAlAbrir;
+  }
 
   static async crear(opciones: OpcionesBaseDatosLocal = {}): Promise<BaseDatosLocal> {
     const SQL = await obtenerMotorSqlJs(opciones.localizarArchivo);
@@ -30,7 +42,12 @@ export class BaseDatosLocal {
       // una instalación nueva igual termina con todas las columnas (duplicadas se ignoran).
       aplicarMigraciones(instancia);
     } else {
+      const hayPendientes = hayMigracionesPendientes(instancia);
+      if (hayPendientes && opciones.antesDeMigrar) {
+        await opciones.antesDeMigrar(opciones.datosPrevios);
+      }
       aplicarMigraciones(instancia);
+      instancia.migradaAlAbrir = hayPendientes;
     }
 
     return instancia;

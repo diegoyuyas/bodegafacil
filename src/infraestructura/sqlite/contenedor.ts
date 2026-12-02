@@ -18,6 +18,8 @@ import { cargarBinario, guardarBinario } from '../persistencia/almacen-indexeddb
 import { CLAVE_PLAN_FECHA_MAXIMA_VISTA, CLAVE_PLAN_VENCE_EN } from '@/core/plan';
 
 const CLAVE_PERSISTENCIA = 'vende-facil-db';
+/** Copia de la base tal como estaba justo antes de la última migración (se sobrescribe en cada migración). */
+export const CLAVE_COPIA_ANTES_DE_MIGRAR = 'vende-facil-db-antes-de-migrar';
 /** Marca de que ya se retiraron los productos de ejemplo de versiones anteriores (se hace una sola vez). */
 const CLAVE_EJEMPLOS_ANTIGUOS_RETIRADOS = 'ejemplos_antiguos_retirados';
 /** Bandera: ya se repartieron los abonos antiguos entre las deudas de cada cliente (ver reconciliarFiadosPorDeuda). */
@@ -46,6 +48,8 @@ export interface ContenedorRepositorios {
   respaldos: RespaldoRepositorioSqlite;
   /** Acceso crudo clave-valor, usado por la pantalla Más > Configuración para sus switches. */
   configuracion: ConfiguracionRepositorioSqlite;
+  /** Acceso directo a la base: lo usa la sincronización con la nube (no las pantallas). */
+  bd: BaseDatosLocal;
   /** Guarda el estado actual de la base en IndexedDB. Llamar tras cada escritura. */
   persistir: () => Promise<void>;
   /** Bytes completos de la base, para el respaldo descargable (.sqlite). */
@@ -80,12 +84,13 @@ async function inicializar(): Promise<ContenedorRepositorios> {
   const bd = await BaseDatosLocal.crear({
     localizarArchivo: (archivo) => `/${archivo}`,
     datosPrevios,
+    antesDeMigrar: (copia) => guardarBinario(CLAVE_COPIA_ANTES_DE_MIGRAR, copia),
   });
 
   const configuracion = new ConfiguracionRepositorioSqlite(bd);
   const actor = new ContextoActor();
   const actividad = new ActividadUsuarioRepositorioSqlite(bd, actor);
-  const productos = new ProductoRepositorioSqlite(bd, actividad);
+  const productos = new ProductoRepositorioSqlite(bd, actividad, configuracion);
   const clientes = new ClienteRepositorioSqlite(bd, configuracion, actividad);
   const caja = new CajaRepositorioSqlite(bd, actividad);
   const series = new SerieComprobanteRepositorioSqlite(bd, actividad, configuracion);
@@ -109,7 +114,9 @@ async function inicializar(): Promise<ContenedorRepositorios> {
     configuracion.establecerValor(CLAVE_FIADOS_POR_DEUDA, '1'); // base nueva: nada antiguo que repartir
     await persistir(); // deja guardados el esquema + los datos de ejemplo
   } else {
-    let huboCambios = retirarEjemplosAntiguos(bd, configuracion, productos, proveedores);
+    // Si se acaba de migrar, se guarda YA: así los uuid que se generaron quedan fijos (no se vuelven a inventar).
+    let huboCambios = bd.seMigroAlAbrir;
+    huboCambios = retirarEjemplosAntiguos(bd, configuracion, productos, proveedores) || huboCambios;
     huboCambios = corregirNombreEjemploInkaCola(bd) || huboCambios;
     huboCambios = reconciliarFiadosPorDeuda(bd, configuracion) || huboCambios;
     if (huboCambios) await persistir();
@@ -131,6 +138,7 @@ async function inicializar(): Promise<ContenedorRepositorios> {
     actividad,
     respaldos,
     configuracion,
+    bd,
     persistir,
     exportarRespaldoCompleto: () => bd.exportar(),
     esInstalacionNueva: !datosPrevios,

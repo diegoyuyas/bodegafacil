@@ -1,4 +1,5 @@
-import type { DatosActualizarProducto, DatosNuevoProducto, ProductoRepositorio } from '@/core/repositorios';
+import type { ConfiguracionRepositorio, DatosActualizarProducto, DatosNuevoProducto, ProductoRepositorio } from '@/core/repositorios';
+import { leerModoDatos } from '@/core/modo-datos';
 import { ErrorDeNegocio, calcularStockNuevo, validarAlias } from '@/core/reglas-negocio';
 import type { RegistroActividad } from '@/core/actividad';
 import { aMayusculas, partirAlias, unirAlias } from '@/core/texto';
@@ -25,6 +26,7 @@ export class ProductoRepositorioSqlite implements ProductoRepositorio {
   constructor(
     private readonly bd: BaseDatosLocal,
     private readonly actividad?: RegistroActividad,
+    private readonly configuracion?: ConfiguracionRepositorio,
   ) {}
 
   listarActivos(): Producto[] {
@@ -242,6 +244,13 @@ export class ProductoRepositorioSqlite implements ProductoRepositorio {
             precioFraccion: datos.precioFraccion ?? actual.precioFraccion,
           })
         : null;
+    // Pasar de entero a fracción (o al revés) multiplica el stock SIN dejar un movimiento; con varios celulares eso
+    // descuadraría el stock de los demás. En modo Nube solo se permite con el stock en 0.
+    if (cambiaForma && this.configuracion && leerModoDatos(this.configuracion) === 'nube' && actual.stockActual !== 0) {
+      throw new ErrorDeNegocio(
+        `En el modo Nube, "${actual.nombre}" no se puede cambiar de forma de venta mientras tenga stock (${actual.stockActual}). Déjalo en 0 con un Ajuste, cámbialo y vuelve a cargar el stock.`,
+      );
+    }
     if (cambiaForma && !esInsumo && !this.puedeCambiarFormaVenta(id)) {
       throw new ErrorDeNegocio(
         formaNueva === 'fraccion'

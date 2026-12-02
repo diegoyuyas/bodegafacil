@@ -8,7 +8,7 @@
  * este número (y solo este: los otros dos de abajo ya no lo leen).
  * No hace falta tocar nada más de este archivo.
  */
-export const VERSION_APP = '1.0.0';
+export const VERSION_APP = '1.1.0';
 
 /**
  * `package.json` → "version" y `android/app/build.gradle` →
